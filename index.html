@@ -1,0 +1,196 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>物理出練習</title>
+<meta name="claude:search" content="A physics exercise builder: browse a large bank of HKDSE-style physics questions by chapter, source and skill, add the ones you want to a worksheet, reorder them and export the worksheet and its answers as Word or PDF. Looks like a three-column question picker with an A4 paper preview. Also called a worksheet generator or question bank.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Literata:opsz,wght@7..72,500;7..72,700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0f1217);--ink:light-dark(#10131a,#e8ebf0);--mut:light-dark(#5b6270,#9aa3b2);--line:light-dark(#dfe3ea,#2a303b);--soft:light-dark(#f4f6f9,#171b22);--pr:#0b4f8a;--prl:light-dark(#e4eef8,#13283d);--cr:#c1121f;--crl:light-dark(#fbe7e8,#3a1418)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 system-ui,-apple-system,"Segoe UI","Noto Sans TC","Microsoft JhengHei",sans-serif;overflow-x:clip}
+h1,h2,h3{font-family:Literata,"Noto Serif TC",serif;line-height:1.1;margin:0}
+button,select,input{font:inherit;color:inherit}
+button{min-height:40px;border-radius:8px;border:1px solid var(--line);background:var(--bg);padding:0 14px;cursor:pointer}
+button:focus-visible,select:focus-visible,input:focus-visible,label:focus-within{outline:2px solid var(--pr);outline-offset:2px}
+button.pri{background:var(--pr);border-color:var(--pr);color:#fff;font-weight:600}
+button:disabled{opacity:.45;cursor:default}
+input[type=text],input[type=search],input[type=number],select{min-height:40px;border:1px solid var(--line);border-radius:8px;background:var(--bg);padding:0 10px;font-size:16px}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<style>
+header{background:var(--pr);color:#fff;padding:14px max(2vw,16px);display:flex;flex-wrap:wrap;gap:10px 22px;align-items:center}
+header h1{font-size:clamp(26px,3vw,34px)}
+header p{margin:0;opacity:.85;font-size:15px}
+header .sp{flex:1}
+.seg{display:inline-flex;border:1px solid rgba(255,255,255,.5);border-radius:9px;overflow:hidden}
+.seg button{border:0;border-radius:0;background:transparent;color:#fff;min-height:38px}
+.seg button[aria-pressed=true]{background:#fff;color:var(--pr);font-weight:700}
+#load{padding:10px max(2vw,16px);background:var(--prl);font-size:15px}
+#load[hidden]{display:none}
+</style>
+<header>
+  <div><h1>物理出練習</h1><p id="stat">載入題目中…</p></div>
+  <div class="sp"></div>
+  <div class="seg" role="group" aria-label="題目語言"><button id="lzh" aria-pressed="true">中文</button><button id="len" aria-pressed="false">English</button></div>
+</header>
+<div id="load">正在下載題目資料…</div>
+
+<style>
+main{display:grid;grid-template-columns:250px minmax(0,1fr) 340px;gap:0;height:calc(100% - 84px)}
+main>section{overflow:auto;padding:16px max(1.2vw,14px)}
+#flt{border-right:1px solid var(--line);background:var(--soft)}
+#bk{border-left:1px solid var(--line);background:var(--soft)}
+@media(max-width:1100px){main{grid-template-columns:220px minmax(0,1fr)}#bk{grid-column:1/-1;border-left:0;border-top:1px solid var(--line)}}
+@media(max-width:700px){main{display:block;height:auto}#flt{border-right:0}}
+.fh{font-weight:700;font-size:14px;margin:16px 0 6px;color:var(--mut)}
+.fh:first-child{margin-top:0}
+.ck{display:flex;gap:8px;align-items:flex-start;padding:5px 4px;border-radius:6px;font-size:15px;cursor:pointer;line-height:1.35}
+.ck:hover{background:var(--line)}
+.ck input{margin-top:3px;width:16px;height:16px;flex:none}
+.ck .n{margin-left:auto;color:var(--mut);font-size:13px;padding-left:6px}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;margin-top:5px}
+#sets{max-height:340px;overflow:auto}
+</style>
+<main>
+<section id="flt" aria-label="篩選">
+  <div class="fh">章節</div>
+  <select id="ch" aria-label="章節" style="width:100%"></select>
+  <div class="fh">搜尋</div>
+  <input id="q" type="search" placeholder="題目文字、編號、仿哪條歷屆題" style="width:100%">
+  <div class="fh">題源</div>
+  <div id="srcs"></div>
+  <div class="fh">題型</div>
+  <div id="kinds"></div>
+  <div class="fh">練習／技巧 <button id="setall" style="min-height:28px;padding:0 8px;font-size:13px;float:right">全選</button></div>
+  <div id="sets"></div>
+</section>
+
+<style>
+#lst h2{font-size:22px;margin-bottom:4px}
+#lst .sub{color:var(--mut);font-size:14px;margin-bottom:12px;display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.card{border:1px solid var(--line);border-radius:10px;padding:12px 14px 10px;margin-bottom:12px;background:var(--bg)}
+.card.in{border-color:var(--pr);box-shadow:inset 4px 0 0 var(--pr)}
+.ct{display:flex;gap:8px;align-items:center;flex-wrap:wrap;font-size:13px;color:var(--mut);margin-bottom:6px}
+.tag{border-radius:5px;padding:1px 7px;font-weight:600;color:#fff}
+.ct .sp{flex:1}
+.add{min-width:44px;min-height:40px;font-weight:700;font-size:20px;line-height:1;padding:0}
+.card.in .add{background:var(--pr);color:#fff;border-color:var(--pr)}
+.qb{font-size:15.5px}
+.qb p{margin:.25em 0}
+.qb img{max-width:100%;height:auto;display:block;margin:6px auto;background:#fff;border-radius:3px}
+.opts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:2px 16px;margin:4px 0 0 4px}
+.opts p{margin:0;display:inline}
+.opts div b{margin-right:6px}
+.pt{display:flex;gap:8px;margin:6px 0 0}
+.pt .l{flex:none;width:2.6em;font-weight:600}
+.pt .m{flex:none;margin-left:auto;color:var(--mut);font-size:13px;white-space:nowrap}
+details.an{margin-top:8px;font-size:14.5px}
+details.an summary{cursor:pointer;color:var(--pr);font-weight:600;min-height:32px;display:flex;align-items:center}
+.ans{background:var(--soft);border-radius:8px;padding:8px 10px}
+.ans table{border-collapse:collapse;width:100%}
+.ans td{border:1px solid var(--line);padding:4px 6px;vertical-align:top}
+.ans td:last-child{width:3.5em;text-align:center;font-weight:700}
+.rem{color:var(--mut);font-style:italic}
+#more{width:100%;margin:6px 0 30px}
+.empty{padding:40px 10px;color:var(--mut);text-align:center}
+</style>
+<section id="lst" aria-label="題目">
+  <h2 id="lh">題目</h2>
+  <div class="sub"><span id="lc"></span><span style="flex:1"></span>
+    <label class="ck" style="padding:0"><input id="showans" type="checkbox"> 展開答案</label>
+    <input id="rn" type="number" min="1" max="50" value="5" aria-label="隨機題數" style="width:70px"><button id="rand">隨機加入</button></div>
+  <div id="cards"></div>
+  <button id="more" hidden>顯示更多</button>
+</section>
+
+<style>
+#bk h2{font-size:22px;margin-bottom:10px}
+#bt{width:100%;margin-bottom:10px}
+.bi{display:flex;gap:6px;align-items:center;padding:6px 6px;border:1px solid var(--line);border-radius:8px;margin-bottom:6px;background:var(--bg);font-size:14px}
+.bi .no{font-weight:700;width:1.8em;text-align:right;flex:none}
+.bi .tx{flex:1;overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.bi button{min-height:34px;min-width:34px;padding:0;font-size:15px}
+#bsum{font-size:14px;color:var(--mut);margin:8px 0}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:6px 0}
+.row button{flex:1}
+.ops{border-top:1px solid var(--line);margin-top:10px;padding-top:8px}
+#msg{font-size:14px;margin-top:8px;min-height:1.4em}
+#msg.err{color:var(--cr)}
+</style>
+<section id="bk" aria-label="我的練習">
+  <h2>我的練習</h2>
+  <input id="bt" type="text" placeholder="練習名稱，例如：C6 雙縫干涉練習" aria-label="練習名稱">
+  <div id="bl"></div>
+  <div id="bsum"></div>
+  <div class="row"><button id="mcfirst">MC 排先</button><button id="clr">清空</button></div>
+  <div class="ops">
+    <div class="fh" style="margin-top:4px">輸出設定</div>
+    <label class="ck"><input id="oinfo" type="checkbox" checked> 卷首印姓名、班別欄</label>
+    <label class="ck"><input id="olines" type="checkbox" checked> 結構題留答題橫線</label>
+    <div class="row"><select id="olang" aria-label="輸出語言" style="flex:1"><option value="cur">跟題目語言</option><option value="zh">中文</option><option value="en">English</option><option value="both">中英各一份</option></select>
+    <select id="opart" aria-label="輸出內容" style="flex:1"><option value="both">題目＋答案（兩個檔）</option><option value="q">只要題目</option><option value="a">只要答案</option></select></div>
+    <div class="row"><button id="pv">預覽</button></div>
+    <div class="row"><button id="dw" class="pri">下載 Word</button><button id="dp" class="pri">下載 PDF</button></div>
+    <div id="msg" role="status"></div>
+  </div>
+</section>
+</main>
+
+<style>
+#pvw{position:fixed;inset:0;background:rgba(10,14,22,.72);z-index:20;display:flex;flex-direction:column}
+#pvw[hidden]{display:none}
+#pvbar{display:flex;gap:10px;align-items:center;padding:10px 16px;background:var(--bg);flex-wrap:wrap}
+#pvbar .sp{flex:1}
+#pages{overflow:auto;flex:1;padding:20px 10px}
+.pg{width:794px;height:1123px;background:#fff;color:#000;margin:0 auto 18px;padding:68px 72px 40px;position:relative;box-shadow:0 2px 14px rgba(0,0,0,.35);overflow:hidden;transform-origin:top center}
+.pg .ft{position:absolute;bottom:26px;left:0;right:0;text-align:center;font-size:12px;color:#666}
+.paper{font:14.5px/1.6 "Times New Roman","PMingLiU","MingLiU","Noto Serif CJK TC","Songti TC",serif;color:#000}
+.paper p{margin:.15em 0}
+.paper math{font-family:"Latin Modern Math","Cambria Math","STIX Two Math",serif;font-size:1.02em}
+.paper .tt{text-align:center;font-weight:700;font-size:21px;margin-bottom:8px}
+.paper .inf{margin-bottom:16px}
+.paper .q{display:flex;gap:0;margin-top:12px}
+.paper .q>.nb{width:30px;flex:none;font-weight:700}
+.paper .q>.qx{flex:1}
+.paper .pa{display:flex;margin:6px 0 0 30px}
+.paper .pa>.lb{width:34px;flex:none}
+.paper .pa>.px{flex:1}
+.paper .pa>.mk{flex:none;padding-left:10px;white-space:nowrap}
+.paper .fg{text-align:center;margin:6px 0}
+.paper .fg img{display:inline-block;max-width:100%;height:auto}
+.paper .qa .fg{text-align:left}
+.paper .cap{font-size:12.5px}
+.paper .op{display:flex;margin:2px 0 0 18px}
+.paper .op b{width:28px;flex:none;font-weight:400}
+.paper .ln{border-bottom:1px solid #999;height:30px;margin-left:64px}
+.paper .qb .ln{margin-left:30px}
+.paper .tot{text-align:right;font-weight:700;margin-top:4px}
+.paper table.ms{border-collapse:collapse;width:100%;margin-top:4px;font-size:13.5px}
+.paper table.ms td,.paper table.ms th{border:1px solid #444;padding:3px 6px;vertical-align:top}
+.paper table.ms td:first-child{width:50px}
+.paper table.ms td:last-child,.paper table.ms th:last-child{width:46px;text-align:center}
+.paper table.opttab{border-collapse:collapse;margin:4px 0 4px 18px}
+.paper table.opttab td,.paper table.opttab th{padding:2px 10px;text-align:center}
+.paper .rem{color:#444;font-style:italic}
+#meas{position:absolute;left:-10000px;top:0;width:650px}
+</style>
+<div id="pvw" hidden>
+  <div id="pvbar"><b>預覽</b><div class="seg" style="border-color:var(--line)" role="group"><button id="pq" aria-pressed="true" style="color:inherit">題目</button><button id="pa" aria-pressed="false" style="color:inherit">答案</button></div><span class="sp"></span><button id="pclose">關閉</button></div>
+  <div id="pages"></div>
+</div>
+<div id="meas" class="paper"></div>
+
+<script src="vendor/wordlibs.js"></script>
+<script src="word.js"></script>
+<script src="vendor/html-to-image.js"></script>
+<script src="vendor/jspdf.umd.min.js"></script>
+<script src="app.js"></script>
+</body>
+</html>
