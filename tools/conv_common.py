@@ -13,6 +13,7 @@ PANDOC_DEFS = r'''
 \newcommand{\dn}{\downarrow}
 \newcommand{\degree}{^\circ}
 \newcommand{\ohm}{\Omega}
+\newcommand{\dg}{^\circ}
 '''
 
 

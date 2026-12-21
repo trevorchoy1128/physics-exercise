@@ -149,7 +149,7 @@ def parse(tex, srcdir):
 def with_lead(it):
     txt = it['text']
     probe = plain(re.sub(r'\\(answerlines|vspace|par|fillin|fracbox)\b(\{[^}]*\}|\[[^\]]*\])*', ' ', txt))
-    if it.get('opts') or QW.search(probe):
+    if it.get('opts') or it.get('rewritten') or QW.search(probe):
         return txt
     task, lead = it.get('lead') or ('', '')
     head = ''
@@ -161,12 +161,45 @@ def with_lead(it):
     return (head + '\n\n' + txt) if head else txt
 
 
+def load_rewrites(ch):
+    import importlib.util
+    p = os.path.join(os.path.dirname(os.path.abspath(__file__)), 'rewrite', ch + '.py')
+    if not os.path.exists(p):
+        return {}
+    spec = importlib.util.spec_from_file_location('rw_' + ch, p)
+    m = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(m)
+    return m.R
+
+
+def apply_rewrites(D, lang, sid, R):
+    """把只列符號的題目換成老師核准的完整題目（rewrite/<章>.py）。"""
+    if not D:
+        return
+    for i, it in enumerate(D['items']):
+        r = R.get('%s-Q%02d' % (sid, i + 1))
+        if not r:
+            continue
+        lines = ''.join('\\answerlines{%s}' % x for x in re.findall(r'\\answerlines\{(\d+)\}', it['text']))
+        if r.get('keepbody'):
+            body = it['text']
+            if r.get('strip'):
+                body = re.sub(r['strip'], '', body, count=1)
+            it['text'] = r[lang + '_pre'] + '\n\n' + body
+        elif r.get(lang):
+            it['text'] = r[lang] + lines
+        it['rewritten'] = True
+
+
 def convert(srcdir, zh, en, figdir, meta):
     Z = parse(open(zh, encoding='utf-8').read(), srcdir)
     E = parse(open(en, encoding='utf-8').read(), srcdir) if en else None
     if E and len(E['items']) != len(Z['items']):
         print('   !! 中英題數不同', len(Z['items']), len(E['items']), '→ 不用英文版')
         E = None
+    R = load_rewrites(meta['ch'])
+    apply_rewrites(Z, 'zh', meta['setId'], R)
+    apply_rewrites(E, 'en', meta['setId'], R)
     figr = FigRenderer(figdir, meta['setId'])
     fm = fig_macros_of(srcdir, Z['pre'])
     bz = Builder(figr, srcdir, Z['pre'], fm)
