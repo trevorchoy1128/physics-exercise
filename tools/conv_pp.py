@@ -8,13 +8,25 @@ from texutil import body_of, read_args, read_group, find_env, macro_re, skip_ws,
 from conv_common import TextBatch, clean_text, split_blocks, is_blank_html
 from figrender import FigRenderer
 
-MC_MACROS = {'mc': (5, None), 'mcl': (5, None), 'mcfig': (6, 1), 'mclfig': (6, 1), 'mcfigl': (6, 1)}
+MC_MACROS = {'mcz': (4, None), 'mc': (5, None), 'mcl': (5, None), 'mcfig': (6, 1), 'mclfig': (6, 1), 'mcfigl': (6, 1), 'mcfigr': (6, 1)}
+
+# 不含 tikz、但會排版成方框／表格的巨集（例如糾正視覺缺陷的「一句話」填寫框 \\sframe）
+EXTRA_FIG = {'sframe'}
+
+
+def clean_mark(m):
+    """分數欄：去掉排版用的 \\rule[..]{..}{..}、\\phantom{..}、\\newline。"""
+    m = re.sub(r'\\rule(\[[^\]]*\])?\{[^}]*\}\{[^}]*\}', '', m)
+    m = re.sub(r'\\phantom\{[^}]*\}', '', m)
+    m = m.replace('\\newline', ' ')
+    return re.sub(r'\s+', ' ', m).strip()
 
 
 def fig_macros_of(srcdir, pre):
     """localdefs.tex／figs.tex／導言內定義、內容會畫圖（tikz）的巨集，當作圖。"""
     names = set()
     srcs = [pre]
+    defs = {}
     for fn in ['localdefs.tex', 'figs.tex', 'swdefs.tex', os.path.join('figs', 'defs.tex')]:
         p = os.path.join(srcdir, fn)
         if os.path.exists(p):
@@ -24,12 +36,18 @@ def fig_macros_of(srcdir, pre):
             nm = m.group(1)
             # 取定義主體（大約）
             body = t[m.end(): m.end() + 3000]
-            nxt = re.search(r'\\(?:newcommand|renewcommand|def)\s*\{?\\[A-Za-z]+', body)
+            nxt = re.search(r'\n\s*\\(?:newcommand|renewcommand|def)\s*\{?\\[A-Za-z]+', body)
             body = body[:nxt.start()] if nxt else body
-            if nm.startswith('fig') or 'tikzpicture' in body or '\\tikz' in body:
+            if nm.startswith('fig') or 'tikzpicture' in body or '\\tikz' in body or '\\begin{tabular}' in body or nm in EXTRA_FIG:
+                names.add(nm)
+            defs[nm] = body
+    # 用其他圖巨集定義的巨集（例如 \uvastUblank → \uvastU）亦當作圖
+    for _ in range(2):
+        for nm, body in defs.items():
+            if nm not in names and any(re.search(r'\\' + f + r'(?![A-Za-z])', body) for f in names):
                 names.add(nm)
     drop = {'bigar', 'fnum', 'footR', 'footL', 'yy', 'i', 'stepbadge', 'final', 'fin', 'cross', 'why', 'mk', 'mks', 'fillin', 'blank',
-            'qf', 'stagehead', 'cmark', 'xmark', 'up', 'dn', 'thd', 'hl', 'tick'}
+            'qf', 'stagehead', 'cmark', 'xmark', 'up', 'dn', 'thd', 'hl', 'tick', 'arraystretch', 'tabcolsep'}
     return sorted(n for n in names if n not in drop and len(n) > 1)
 
 
@@ -59,6 +77,15 @@ def parse_one(tex):
     mcs = []
     pat = re.compile(r'\\(' + '|'.join(MC_MACROS) + r')(?![A-Za-z@])')
     for mm in pat.finditer(A):
+        if mm.group(1) == 'mcz':
+            # 表列選項：\mcz{題幹}{欄一}{欄二}{\textbf{A} & .. & ..\\ ...}
+            _, args, _ = read_args(A, mm.end(), 4, opt=False)
+            rows = [r for r in re.split(r'\\\\', args[3]) if r.strip()]
+            rows = [[c.strip() for c in r.split('&')[1:]] for r in rows]
+            cf = re.findall(r'\\modelled\{([^}]*)\}', args[0])
+            mcs.append({'stem': args[0], 'fig': None, 'opts': None, 'tab': {'head': [args[1], args[2]], 'rows': rows},
+                        'cf': cf[0] if cf else ''})
+            continue
         n, figi = MC_MACROS[mm.group(1)]
         _, args, _ = read_args(A, mm.end(), n, opt=False)
         if figi:
@@ -165,6 +192,12 @@ class Builder:
                 if obj.get('cap'):
                     r['cap'] = obj['cap']
                 return r
+            if obj.get('t') == 'opttab':
+                un = lambda r: re.sub(r'^<p>(.*)</p>$', r'\1', html[r['ref']].strip(), flags=re.S)
+                h = '<table class="opttab"><tr><th></th>' + ''.join('<th>%s</th>' % un(c) for c in obj['head']) + '</tr>'
+                for k, r in enumerate(obj['rows']):
+                    h += '<tr><td><b>%s</b></td>' % 'ABCD'[k] + ''.join('<td>%s</td>' % un(c) for c in r) + '</tr>'
+                return {'t': 'h', 'html': h + '</table>', 'opttab': True}
             if obj.get('t') == 'h' and 'ref' in obj:
                 h = html[obj['ref']]
                 return None if is_blank_html(h) else {'t': 'h', 'html': h}
@@ -197,10 +230,13 @@ def convert(srcdir, zh_path, en_path, figdir, meta):
             bl = b.blocks(mc['stem'], lang)
             if mc['fig']:
                 bl += [{'t': 'fig', 'key': b.figr.add(b.pre, b.srcdir, mc['fig'])}]
+            if mc.get('tab'):
+                bl += [{'t': 'opttab', 'head': [b.inline(c, lang) for c in mc['tab']['head']],
+                        'rows': [[b.inline(c, lang) for c in r] for r in mc['tab']['rows']]}]
             return bl
         q = {'id': '%s-Q%02d' % (meta['setId'], n), 'kind': 'MC', 'marks': 1, 'cf': Z['mcs'][i]['cf'],
              'body': both(stem),
-             'options': both(lambda b, D, lang, i=i: [b.inline(o, lang) for o in D['mcs'][i]['opts']]),
+             'options': both(lambda b, D, lang, i=i: [b.inline(o, lang) for o in D['mcs'][i]['opts']] if D['mcs'][i]['opts'] else None),
              'answer': Z['key'].get(num, Z['why'].get(num, ('',))[0]),
              'ans': both(lambda b, D, lang, num=num: b.blocks(D['why'].get(num, ('', ''))[1], lang))}
         qs.append(q)
@@ -217,7 +253,7 @@ def convert(srcdir, zh_path, en_path, figdir, meta):
         def ms(b, D, lang, num=num):
             sc = D['schemes'].get(num, {'rows': [], 'figs': []})
             rows = [{'label': r['label'], 'sol': b.inline(r['sol'].replace('\\newline', '\\\\'), lang),
-                     'mark': r['mark'].replace('\\newline', ' ').strip()} for r in sc['rows']]
+                     'mark': clean_mark(r['mark'].replace('\\mbox{}', ''))} for r in sc['rows']]
             figs = [{'t': 'fig', 'key': b.figr.add(b.pre, b.srcdir, f)} for f in sc['figs']]
             return {'rows': rows, 'figs': figs}
         q = {'id': '%s-Q%02d' % (meta['setId'], n), 'kind': 'SQ', 'marks': sum(p['marks'] for p in Lz['parts']),
@@ -258,6 +294,9 @@ if __name__ == '__main__':
         zh = glob.glob(os.path.join(d, 'PP_*_zh.tex'))[0]
         en = (glob.glob(os.path.join(d, 'PP_*_en.tex')) or [None])[0]
         ent = parse_one(open(en, encoding='utf-8').read())['title'] if en else ''
+        # 標題內簡單數學（如 $\theta$–$t$）轉純文字
+        _GK = {'theta': 'θ', 'Delta': 'Δ', 'lambda': 'λ', 'alpha': 'α', 'beta': 'β', 'omega': 'ω', 'mu': 'μ', 'rho': 'ρ'}
+        ent = re.sub(r'\$([^$]*)\$', lambda m: re.sub(r'\\([A-Za-z]+)', lambda g: _GK.get(g.group(1), g.group(0)), m.group(1)), ent)
         meta = {'ch': ch, 'setId': 'PP-' + code, 'setTitle': {'zh': name, 'en': ent}}
         print('==', base, flush=True)
         qs = convert(d, zh, en, figdir, meta)

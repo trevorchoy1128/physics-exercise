@@ -12,7 +12,7 @@ const KIND = { MC: { zh: '多項選擇', en: 'MC' }, SQ: { zh: '短題目／結�
 const PAGE = 40;
 
 const S = { lang: 'zh', index: null, data: {}, ch: '', src: new Set(Object.keys(SRC)), kinds: new Set(Object.keys(KIND)), sets: null, q: '', shown: PAGE,
-  basket: [], title: '', opt: { info: true, lines: true, olang: 'cur', opart: 'both' }, pmode: 'q' };
+  basket: [], bch: {}, title: '', opt: { info: true, lines: true, olang: 'cur', opart: 'both' }, pmode: 'q' };
 const byId = new Map();
 const figs = {};
 window.EX = { getSvg: (src) => figs[src] };
@@ -20,7 +20,7 @@ window.EX = { getSvg: (src) => figs[src] };
 // ---------- 記憶 ----------
 const KEY = 'ex.state.v1';
 function save() {
-  const st = { basket: S.basket, title: S.title, opt: S.opt, lang: S.lang, ch: S.ch };
+  const st = { basket: S.basket, bch: S.bch, title: S.title, opt: S.opt, lang: S.lang, ch: S.ch };
   try { localStorage.setItem(KEY, JSON.stringify(st)); } catch (e) { /* 無法儲存 */ }
   window.claude?.hot?.snapshot?.(() => st);
 }
@@ -28,6 +28,7 @@ function restore(st) {
   if (!st) { try { st = JSON.parse(localStorage.getItem(KEY) || 'null'); } catch (e) { st = null; } }
   if (!st) return;
   S.basket = Array.isArray(st.basket) ? st.basket : [];
+  S.bch = st.bch && typeof st.bch === 'object' ? st.bch : {};
   S.title = st.title || ''; S.opt = { ...S.opt, ...(st.opt || {}) }; S.lang = st.lang === 'en' ? 'en' : 'zh'; S.ch = st.ch || '';
 }
 
@@ -288,7 +289,7 @@ async function doPdf() {
 // ---------- 事件 ----------
 function toggle(id) {
   const i = S.basket.indexOf(id);
-  if (i >= 0) S.basket.splice(i, 1); else S.basket.push(id);
+  if (i >= 0) S.basket.splice(i, 1); else { S.basket.push(id); S.bch[id] = byId.get(id)?.ch || S.ch; }
   save(); renderBasket();
   const c = document.querySelector(`.card[data-id="${CSS.escape(id)}"]`);
   if (c) { const on = S.basket.includes(id); c.classList.toggle('in', on); const b = c.querySelector('.add'); b.textContent = on ? '✓' : '+'; b.setAttribute('aria-label', on ? '移出練習' : '加入練習'); }
@@ -315,7 +316,7 @@ function bind() {
   $('#rand').onclick = () => {
     const n = Math.max(1, Math.min(50, +$('#rn').value || 5));
     const pool = filtered().filter((q) => !S.basket.includes(q.id) && hasLang(q));
-    for (let i = 0; i < n && pool.length; i++) S.basket.push(pool.splice(Math.floor(Math.random() * pool.length), 1)[0].id);
+    for (let i = 0; i < n && pool.length; i++) { const q = pool.splice(Math.floor(Math.random() * pool.length), 1)[0]; S.basket.push(q.id); S.bch[q.id] = q.ch; }
     save(); renderBasket(); renderList();
   };
   $('#bl').addEventListener('click', (e) => {
@@ -357,7 +358,8 @@ async function start(hot) {
     $('#ch').value = S.ch;
     await loadCh(S.ch);
     // 練習內的題目可能來自其他章：一併載入
-    const need = [...new Set(S.basket.map((id) => S.index.chapters.find((c) => new RegExp(`(^|-)${c.ch}(-|$)`).test(id))?.ch).filter(Boolean))];
+    const has = (c) => S.index.chapters.some((x) => x.ch === c);
+    const need = [...new Set(S.basket.map((id) => S.bch[id] || S.index.chapters.find((c) => new RegExp(`(^|-)${c.ch}(-|$)`).test(id))?.ch).filter((c) => c && has(c)))];
     for (const ch of need) await loadCh(ch);
     renderAll();
   } catch (e) {

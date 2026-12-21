@@ -20,17 +20,21 @@ def collect_srcs(x, acc):
 
 if __name__ == '__main__':
     build, out = sys.argv[1:3]
+    only = set(sys.argv[3:])
     chnames = json.load(open(os.path.join(os.path.dirname(__file__), 'chapters.json')))
     os.makedirs(os.path.join(out, 'data'), exist_ok=True)
     bych = {}
     for f in sorted(glob.glob(os.path.join(build, '*_*.json'))):
+        if only and os.path.basename(f).split('_', 1)[1][:-5] not in only:
+            continue
         d = json.load(open(f))
         for s in d['sets']:
             bych.setdefault(s['ch'], {'sets': [], 'questions': []})['sets'].append(s)
         for q in d['questions']:
             bych.setdefault(q['ch'], {'sets': [], 'questions': []})['questions'].append(q)
     index = {'chapters': []}
-    for ch, d in sorted(bych.items()):
+    order = list(json.load(open(os.path.join(os.path.dirname(__file__), 'chapters.json'))).keys())
+    for ch, d in sorted(bych.items(), key=lambda kv: order.index(kv[0]) if kv[0] in order else 99):
         srcs = set()
         collect_srcs(d['questions'], srcs)
         figs = {}

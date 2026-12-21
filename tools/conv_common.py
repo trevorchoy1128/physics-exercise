@@ -14,6 +14,10 @@ PANDOC_DEFS = r'''
 \newcommand{\degree}{^\circ}
 \newcommand{\ohm}{\Omega}
 \newcommand{\dg}{^\circ}
+\newcommand{\Peff}{P_{\mathrm{eff}}}
+\newcommand{\nuc}[3]{{}^{#1}_{#2}\mathrm{#3}}
+\newcommand{\prescript}[3]{{}^{#1}_{#2}{#3}}
+\newcommand{\half}{t_{\frac{1}{2}}}
 '''
 
 
@@ -47,8 +51,23 @@ class TextBatch:
         return [post_html(x) for x in parts]
 
 
+def _ol(m):
+    typ = m.group(1) or '1'
+    start = int(m.group(2) or 1)
+    items = re.findall(r'<li>(.*?)</li>', m.group(3), re.S)
+    out = ''
+    for k, it in enumerate(items):
+        n = start + k
+        lab = chr(96 + n) if typ == 'a' else ('ivxlc'[0] if False else str(n)) if typ != 'i' else ['i', 'ii', 'iii', 'iv', 'v', 'vi', 'vii', 'viii'][n - 1]
+        body = re.sub(r'^\s*<p>|</p>\s*$', '', it.strip())
+        out += '<p>(%s) %s</p>' % (lab, body)
+    return out
+
+
 def post_html(h):
     h = h.strip()
+    for _ in range(3):
+        h = re.sub(r'<ol(?:\s+type="(\w)")?(?:\s+start="(\d+)")?[^>]*>((?:(?!<ol).)*?)</ol>', _ol, h, flags=re.S)
     # pandoc 留下的原始 TeX（未識別的巨集）
     h = re.sub(r'<span class="tex[^"]*">.*?</span>', '', h)
     # 數學內 annotation 保留（Word 匯出會略去）
