@@ -26,3 +26,6 @@
 - 溫度計、燈泡一律用 `/home/claude/exsite/gen/figlib.py` 的 `thermometer()`、`bulb()`（玻璃液體溫度計、鎢絲燈泡圖）。不要用小圓加長方形代替溫度計，也不要在光學裝置圖用電路符號 ⊗ 代表燈。
 - 在 .py 檔頭加：`import sys as _sys, os as _os; _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))`，再 `from figlib import thermometer, bulb`。測試時把 figlib.py 複製到 gendir 的上一層。
 - 電路圖內的燈仍用電路符號。
+
+## 不出的內容（老師要求）
+- 電勢（electric potential，V = Q/4πε₀r、電勢差與作功的電勢概念）及霍耳效應（Hall effect）都不出。平行板 E = V/d 可以出，但不要引入「電勢」概念。
