@@ -24,7 +24,8 @@ class B:
         self.tb, self.figr, self.pre, self.sd = TextBatch(), figr, pre, sd
     @staticmethod
     def pct(s):
-        return re.sub(r'(?<!\\)%', r'\\%', s or '')
+        s = re.sub(r"\\'", '’', s or '')
+        return re.sub(r'(?<!\\)%', r'\\%', s)
     def text(self, s, lang):
         s = self.pct(s)
         return {'t': 'h', 'ref': self.tb.add(clean_text(s, lang))} if s and s.strip() else None
