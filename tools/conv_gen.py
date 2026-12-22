@@ -22,10 +22,14 @@ def load(path):
 class B:
     def __init__(self, figr, pre, sd):
         self.tb, self.figr, self.pre, self.sd = TextBatch(), figr, pre, sd
+    @staticmethod
+    def pct(s):
+        return re.sub(r'(?<!\\)%', r'\\%', s or '')
     def text(self, s, lang):
+        s = self.pct(s)
         return {'t': 'h', 'ref': self.tb.add(clean_text(s, lang))} if s and s.strip() else None
     def inl(self, s, lang):
-        return {'ref': self.tb.add(clean_text(s or '', lang))}
+        return {'ref': self.tb.add(clean_text(self.pct(s), lang))}
     def fig(self, code, cap=None):
         code = code.strip()
         mode = 'fig' if code.startswith('\\begin{tikzpicture}') and code.endswith('\\end{tikzpicture}') else 'block'
