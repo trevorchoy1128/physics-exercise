@@ -1,3 +1,5 @@
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 import math
 TOPICS = {'wave': {'zh': '光的波動本質及干涉條件', 'en': 'Wave nature of light and conditions for interference'}}
 c = 3.0e8
@@ -43,8 +45,10 @@ v2 = c / 1.33; l2 = 520 / 1.33       # SQ2 綠光入水
 def ds_fig(lang):
     zh = lang == 'zh'
     L = (['燈', '濾色片', '單縫', '雙縫', '屏幕'] if zh else ['lamp', 'colour\\\\filter', 'single\\\\slit', 'double\\\\slit', 'screen'])
-    b = r'\draw[thick] (0,0) circle (0.35); \draw (-0.18,-0.18) -- (0.18,0.18) (-0.18,0.18) -- (0.18,-0.18);'
-    b += ray(0.4, 0, 1.45, 0)
+    from figlib import bulb
+    b = bulb(0, 0, scale=1.0)
+    b += ray(0.5, 0, 1.45, 0)
+    b += r'\draw[line width=0.5pt] (0.47,0.2) -- (0.8,0.42) (0.47,-0.2) -- (0.8,-0.42);'
     b += r'\fill[gray!45] (1.5,-0.7) rectangle (1.62,0.7); \draw (1.5,-0.7) rectangle (1.62,0.7);'
     b += ray(1.66, 0, 2.85, 0)
     b += r'\draw[line width=1.3pt] (3.0,-1.3) -- (3.0,-0.08) (3.0,0.08) -- (3.0,1.3);'

@@ -1,3 +1,5 @@
+import sys as _sys, os as _os
+_sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))
 import math
 TOPICS = {'em': {'zh': '電磁波譜', 'en': 'The electromagnetic spectrum'}}
 c = 3.0e8
@@ -82,27 +84,65 @@ def sat_fig(lang):
     return T(b)
 
 
+def _prism_rays(n, P0, d0):
+    """光線經等邊三稜鏡兩次折射（2D 史涅耳定律），回傳入射點、出射點、出射方向。"""
+    import numpy as _np
+    A, B, C = _np.array([0., 0.]), _np.array([2.4, 0.]), _np.array([1.2, 2.4 * math.sqrt(3) / 2])
+    def hit(P, d, U, V):
+        M = _np.array([d, U - V]).T
+        t, u = _np.linalg.solve(M, U - P)
+        return P + t * d
+    def refr(d, nrm, n1, n2):
+        d = d / _np.linalg.norm(d); nrm = nrm / _np.linalg.norm(nrm)
+        if _np.dot(d, nrm) > 0: nrm = -nrm
+        ci = -_np.dot(d, nrm); r = n1 / n2; k = 1 - r * r * (1 - ci * ci)
+        return r * d + (r * ci - math.sqrt(k)) * nrm
+    d0 = _np.array(d0) / _np.linalg.norm(d0)
+    P1 = hit(_np.array(P0), d0, A, C)
+    e = C - A; d1 = refr(d0, _np.array([-e[1], e[0]]), 1.0, n)
+    P2 = hit(P1, d1, B, C)
+    e = C - B; d2 = refr(d1, _np.array([-e[1], e[0]]), n, 1.0)
+    return P1, P2, d2
+
+
 def prism_fig(lang):
+    """(a) 側面：陽光經三稜鏡色散射到屏幕；(b) 屏幕正面：光譜及兩支溫度計。"""
     zh = lang == 'zh'
-    b = r'\draw[thick] (0,0) -- (2.4,0) -- (1.2,2.08) -- cycle;'
-    b += ray(-2.6, 0.55, 0.55, 0.95)
-    b += r'\node[above,font=\footnotesize] at (-1.4,0.85) {%s};' % ('陽光' if zh else 'sunlight')
-    ex, ey = 1.75, 1.1
-    b += r'\draw[thick] (0.55,0.95) -- (%.2f,%.2f);' % (ex, ey)
-    sx = 6.6
-    ys = [2.4, 2.0, 1.6, 1.2, 0.8, 0.4]
-    for y in ys:
-        b += r'\draw (%.2f,%.2f) -- (%.2f,%.2f);' % (ex, ey, sx, y)
-    b += r'\draw[line width=1.6pt] (%.2f,-0.4) -- (%.2f,3.8);' % (sx, sx)
-    b += r'\node[below] at (%.2f,-0.4) {%s};' % (sx, '白色屏幕' if zh else 'white screen')
-    b += r'\node[right,font=\footnotesize] at (%.2f,2.4) {%s};' % (sx + 0.1, '紅' if zh else 'red')
-    b += r'\node[right,font=\footnotesize] at (%.2f,0.4) {%s};' % (sx + 0.1, '紫' if zh else 'violet')
-    # 溫度計 P (綠光區) 及 Q (紅光外)
-    for lab, y in (('P', 1.4), ('Q', 3.2)):
-        x = sx - 0.35
-        b += r'\draw (%.2f,%.2f) circle (0.1); \draw (%.2f,%.2f) rectangle (%.2f,%.2f);' % (x, y, x - 0.05, y + 0.09, x + 0.05, y + 0.75)
-        b += r'\node[left,font=\footnotesize] at (%.2f,%.2f) {%s};' % (x - 0.1, y + 0.4, lab)
-    b += r'\node[right,font=\footnotesize,align=left] at (%.2f,3.2) {%s};' % (sx + 0.1, '（紅光以外）' if zh else '(beyond red)')
+    b = r'\draw[thick] (0,0) -- (2.4,0) -- (1.2,2.078) -- cycle;'
+    P0, d0 = (-2.4, -0.15), (1.0, 0.42)
+    sx = 6.4
+    ends = []
+    for k, n in enumerate((1.46, 1.49, 1.52, 1.55, 1.58, 1.61)):
+        P1, P2, d2 = _prism_rays(n, P0, d0)
+        t = (sx - P2[0]) / d2[0]
+        E = P2 + t * d2
+        ends.append(E[1])
+        b += r'\draw[line width=0.4pt] (%.3f,%.3f) -- (%.3f,%.3f) -- (%.3f,%.3f);' % (P1[0], P1[1], P2[0], P2[1], E[0], E[1])
+    b += ray(P0[0], P0[1], P1[0], P1[1])
+    b += r'\node[above left,inner sep=2pt] at (%.2f,%.2f) {%s};' % (P0[0] + 0.9, P0[1] + 0.35, '陽光' if zh else 'sunlight')
+    top, bot = max(ends), min(ends)
+    b += r'\draw[line width=1.6pt] (%.2f,%.2f) -- (%.2f,%.2f);' % (sx, bot - 1.0, sx, top + 1.2)
+    b += r'\node[below] at (%.2f,%.2f) {%s};' % (sx, bot - 1.0, '屏幕' if zh else 'screen')
+    b += r'\node[right,font=\footnotesize] at (%.2f,%.3f) {%s}; \node[right,font=\footnotesize] at (%.2f,%.3f) {%s};' % (
+        sx + 0.05, top, '紅' if zh else 'red', sx + 0.05, bot, '紫' if zh else 'violet')
+    b += r'\node[font=\small] at (2.0,%.2f) {%s};' % (bot - 1.55, '(a) 側面' if zh else '(a) Side view')
+    # (b) 屏幕正面
+    ox = 9.0
+    names = ['紅', '橙', '黃', '綠', '藍', '紫'] if zh else ['red', 'orange', 'yellow', 'green', 'blue', 'violet']
+    h, y0, x1, x2 = 0.42, 2.0, ox + 1.05, ox + 3.85
+    b += r'\draw[line width=0.6pt] (%.2f,%.2f) rectangle (%.2f,%.2f);' % (ox, y0 - 6 * h - 0.35, ox + 5.0, y0 + 1.75)
+    for i, nm in enumerate(names):
+        yy = y0 - (i + 1) * h
+        b += r'\fill[black!%d] (%.2f,%.3f) rectangle (%.2f,%.3f);' % (6 + 4 * i, x1, yy, x2, yy + h)
+        b += r'\draw[line width=0.3pt] (%.2f,%.3f) rectangle (%.2f,%.3f);' % (x1, yy, x2, yy + h)
+        b += r'\node[left,font=\footnotesize,inner sep=2pt] at (%.2f,%.3f) {%s};' % (x1, yy + h / 2, nm)
+    b += r'\draw[dashed,line width=0.4pt] (%.2f,%.3f) rectangle (%.2f,%.3f);' % (x1, y0, x2, y0 + 0.9)
+    b += r'\node[font=\scriptsize,above,inner sep=2pt] at (%.2f,%.3f) {%s};' % ((x1 + x2) / 2, y0 + 0.9, '紅光以外（看不見光）' if zh else 'beyond red (no light seen)')
+    from figlib import thermometer
+    for lab, yy in (('Q', y0 + 0.45), ('P', y0 - 3.5 * h)):
+        b += r'\begin{scope}[shift={(%.2f,%.3f)},rotate=-90]' % (x1 + 0.45, yy) + thermometer(0, 0, length=3.0, level=0.45) + r'\end{scope}'
+        b += r'\node[right,inner sep=3pt] at (%.2f,%.3f) {%s};' % (x1 + 0.45 + 3.0, yy, lab)
+    b += r'\node[font=\small] at (%.2f,%.2f) {%s};' % (ox + 2.5, bot - 1.55, '(b) 屏幕正面' if zh else '(b) Front view of the screen')
     return T(b)
 
 
