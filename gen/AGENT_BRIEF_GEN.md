@@ -21,3 +21,8 @@
 - 確認「失敗圖 0」，HTML 內沒有殘留 `\` 指令或 `$`。
 - **逐幅圖看**：把 SVG 轉 PNG（`rsvg-convert` 或 `python3 -c "import cairosvg"`，沒有就 `pdftocairo`），用 Read 看圖，確認無重疊、無切邊、數據清楚。
 - 完成後回報：檔名、各題型題數、難度分佈、有疑問的題目。
+
+## 共用圖件（老師要求）
+- 溫度計、燈泡一律用 `/home/claude/exsite/gen/figlib.py` 的 `thermometer()`、`bulb()`（玻璃液體溫度計、鎢絲燈泡圖）。不要用小圓加長方形代替溫度計，也不要在光學裝置圖用電路符號 ⊗ 代表燈。
+- 在 .py 檔頭加：`import sys as _sys, os as _os; _sys.path.insert(0, _os.path.dirname(_os.path.dirname(_os.path.abspath(__file__))))`，再 `from figlib import thermometer, bulb`。測試時把 figlib.py 複製到 gendir 的上一層。
+- 電路圖內的燈仍用電路符號。
