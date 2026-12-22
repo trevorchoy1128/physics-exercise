@@ -7,11 +7,13 @@ const SRC = {
   pp: { zh: '歷屆試題針對性練習', en: 'Past-paper targeted practice', c: '#c1121f' },
   drill: { zh: '考試技巧專項操練', en: 'Exam-skill drill', c: '#2e7d4f' },
   calc: { zh: '運算練習', en: 'Calculation practice', c: '#7a4fb0' },
+  gen: { zh: '新增練習題', en: 'New practice questions', c: '#b5651d' },
 };
+const DIFF = { 1: { zh: '易', en: 'Easy' }, 2: { zh: '中', en: 'Medium' }, 3: { zh: '難', en: 'Hard' }, 0: { zh: '未分級', en: 'Unrated' } };
 const KIND = { MC: { zh: '多項選擇', en: 'MC' }, SQ: { zh: '短題目／結構題', en: 'Structured' }, LQ: { zh: '長題目', en: 'Long question' }, S: { zh: '短題（計算／填寫）', en: 'Short item' }, T: { zh: '表格題', en: 'Table item' } };
 const PAGE = 40;
 
-const S = { lang: 'zh', index: null, data: {}, ch: '', src: new Set(Object.keys(SRC)), kinds: new Set(Object.keys(KIND)), sets: null, q: '', shown: PAGE,
+const S = { lang: 'zh', index: null, data: {}, ch: '', src: new Set(Object.keys(SRC)), kinds: new Set(Object.keys(KIND)), sets: null, diffs: new Set(['0', '1', '2', '3']), q: '', shown: PAGE,
   basket: [], bch: {}, title: '', opt: { info: true, lines: true, olang: 'cur', opart: 'both' }, pmode: 'q' };
 const byId = new Map();
 const figs = {};
@@ -98,7 +100,7 @@ function qText(q) {
 function chQs() { return S.data[S.ch]?.questions || []; }
 function filtered() {
   const kw = S.q.trim().toLowerCase();
-  return chQs().filter((q) => S.src.has(q.src) && S.kinds.has(q.kind) && (!S.sets || S.sets.has(q.set)) &&
+  return chQs().filter((q) => S.src.has(q.src) && S.kinds.has(q.kind) && S.diffs.has(String(q.diff || 0)) && (!S.sets || S.sets.has(q.set)) &&
     (!kw || q.id.toLowerCase().includes(kw) || (q.cf || '').toLowerCase().includes(kw) || qText(q).toLowerCase().includes(kw) || T(q.setTitle).toLowerCase().includes(kw)));
 }
 function renderFilters() {
@@ -106,6 +108,7 @@ function renderFilters() {
   const cnt = (f) => qs.filter(f).length;
   $('#srcs').innerHTML = Object.entries(SRC).map(([k, v]) => `<label class="ck"><input type="checkbox" data-src="${k}" ${S.src.has(k) ? 'checked' : ''}><span class="dot" style="background:${v.c}"></span>${esc(v[S.lang])}<span class="n">${cnt((q) => q.src === k)}</span></label>`).join('');
   $('#kinds').innerHTML = Object.entries(KIND).filter(([k]) => cnt((q) => q.kind === k)).map(([k, v]) => `<label class="ck"><input type="checkbox" data-kind="${k}" ${S.kinds.has(k) ? 'checked' : ''}>${esc(v[S.lang])}<span class="n">${cnt((q) => q.kind === k)}</span></label>`).join('');
+  $('#diffs').innerHTML = Object.entries(DIFF).filter(([k]) => cnt((q) => String(q.diff || 0) === k)).map(([k, v]) => `<label class="ck"><input type="checkbox" data-diff="${k}" ${S.diffs.has(k) ? 'checked' : ''}>${esc(v[S.lang])}<span class="n">${cnt((q) => String(q.diff || 0) === k)}</span></label>`).join('');
   const sets = (S.data[S.ch]?.sets || []).filter((s) => S.src.has(s.src));
   $('#sets').innerHTML = sets.map((s) => `<label class="ck"><input type="checkbox" data-set="${esc(s.id)}" ${!S.sets || S.sets.has(s.id) ? 'checked' : ''}><span class="dot" style="background:${SRC[s.src].c}"></span>${esc(T(s.title) || s.id)}<span class="n">${s.n}</span></label>`).join('');
 }
@@ -117,7 +120,7 @@ function renderList() {
   const open = $('#showans').checked;
   $('#cards').innerHTML = qs.length ? qs.slice(0, S.shown).map((q) => `<article class="card${inB.has(q.id) ? ' in' : ''}" data-id="${esc(q.id)}">
     <div class="ct"><span class="tag" style="background:${SRC[q.src].c}">${esc(SRC[q.src][S.lang])}</span><span>${esc(T(q.setTitle) || '')}${q.stage && T(q.stage) ? ' · ' + esc(T(q.stage)) : ''}</span>
-    <span>${esc(KIND[q.kind]?.[S.lang] || q.kind)}${q.marks > 1 ? ` · ${q.marks} 分` : ''}${q.cf ? ' · 仿 ' + esc(q.cf) : ''}${hasLang(q) ? '' : ' · 只有中文'}</span><span class="sp"></span><span>${esc(q.id)}</span>
+    <span>${esc(KIND[q.kind]?.[S.lang] || q.kind)}${q.marks > 1 ? ` · ${q.marks} 分` : ''}${q.cf ? ' · 仿 ' + esc(q.cf) : ''}${q.diff ? ' · ' + esc(DIFF[q.diff][S.lang]) : ''}${hasLang(q) ? '' : ' · 只有中文'}</span><span class="sp"></span><span>${esc(q.id)}</span>
     <button class="add" aria-label="${inB.has(q.id) ? '移出練習' : '加入練習'}">${inB.has(q.id) ? '✓' : '+'}</button></div>
     ${cardBody(q)}<details class="an"${open ? ' open' : ''}><summary>${S.lang === 'zh' ? '答案' : 'Answer'}</summary><div class="ans">${ansHtml(q)}</div></details></article>`).join('')
     : `<div class="empty">${S.lang === 'zh' ? '沒有符合的題目，試放寬篩選。' : 'No questions match.'}</div>`;
@@ -303,6 +306,7 @@ function bind() {
     const t = e.target;
     if (t.dataset.src) { t.checked ? S.src.add(t.dataset.src) : S.src.delete(t.dataset.src); renderFilters(); }
     if (t.dataset.kind) t.checked ? S.kinds.add(t.dataset.kind) : S.kinds.delete(t.dataset.kind);
+    if (t.dataset.diff) t.checked ? S.diffs.add(t.dataset.diff) : S.diffs.delete(t.dataset.diff);
     if (t.dataset.set) {
       if (!S.sets) S.sets = new Set((S.data[S.ch]?.sets || []).map((s) => s.id));
       t.checked ? S.sets.add(t.dataset.set) : S.sets.delete(t.dataset.set);
